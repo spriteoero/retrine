@@ -1749,6 +1749,42 @@ static void applyMotionFrame(UIView *view, NSValue *frame) {
     view.transform = pose.scale;
 }
 
+// What `button` draws, its glyph and its name, in views of their own that fade out in its place. Not a snapshot of
+// UIKit's: that waits for the render server once a button, in the frame of the scroll that minimizes the bar.
+static UIView *pictureOf(UIView *button, CGRect shown) {
+    UIView *picture = [[UIView alloc] initWithFrame:button.bounds];
+    picture.userInteractionEnabled = NO;
+    picture.accessibilityElementsHidden = YES;
+    SGForEachView(button, ^(UIView *v) {
+        if (!isShownIn(v, button)) return;
+        UIView *copy = nil;
+        if ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image) {
+            UIImageView *from = (UIImageView *)v, *glyph = [[UIImageView alloc] initWithImage:from.image];
+            glyph.preferredSymbolConfiguration = from.preferredSymbolConfiguration;
+            glyph.contentMode = from.contentMode;
+            glyph.tintColor = [from.tintColor resolvedColorWithTraitCollection:from.traitCollection];
+            copy = glyph;
+        } else if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) {
+            UILabel *from = (UILabel *)v, *name = [UILabel new];
+            name.font = from.font;
+            name.textColor = [from.textColor resolvedColorWithTraitCollection:from.traitCollection];
+            name.text = from.text;
+            name.textAlignment = from.textAlignment;
+            name.lineBreakMode = from.lineBreakMode;
+            name.adjustsFontSizeToFitWidth = from.adjustsFontSizeToFitWidth;
+            name.minimumScaleFactor = from.minimumScaleFactor;
+            copy = name;
+        }
+        if (!copy) return;
+        copy.frame = [v convertRect:v.bounds toView:button];
+        [picture addSubview:copy];
+    });
+    CGSize size = button.bounds.size;
+    if (size.width > 0 && size.height > 0) picture.transform = CGAffineTransformMakeScale(shown.size.width / size.width, shown.size.height / size.height);
+    picture.center = CGPointMake(CGRectGetMidX(shown), CGRectGetMidY(shown));
+    return picture;
+}
+
 static SGRBarState barState(UIView *host, NSArray<UIView *> *rowGlyphs, CGRect travelling) {
     SGRBarState state = {
         [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory],
@@ -1771,11 +1807,7 @@ static SGRBarState barState(UIView *host, NSArray<UIView *> *rowGlyphs, CGRect t
         }
         // The lit copy is left out, or its picture would show the tab lit outside the bubble.
         if (isLitCopy(v, host)) return;
-        UIView *picture = [v snapshotViewAfterScreenUpdates:NO];
-        if (picture) {
-            picture.frame = shown;
-            [state.buttons setObject:picture forKey:v];
-        }
+        [state.buttons setObject:pictureOf(v, shown) forKey:v];
     });
     return state;
 }
