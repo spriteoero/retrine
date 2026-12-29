@@ -2127,12 +2127,13 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     // The items are made where the bars are going, before anything moves. UIKit sizes a tab's name by the platter
     // its item is made in and never again, and the first pass made the expanding row's items while the bar still
     // held the circle's one item, its platter a circle: "Your Library" stayed cut. Remeasure those same items
-    // in the full row without drawing their glyphs or composing Spotify's row again.
+    // in the full row without drawing their glyphs or composing Spotify's row again. With the names hidden there is
+    // none to measure, and the buttons made in the first pass stay: this runs in a frame of the scroll.
     [UIView performWithoutAnimation:^{
         syncBar(stockBar, nil);
         if (change != sg_barChange) return;
         [host layoutIfNeeded];
-        if (!minimized) {
+        if (!minimized && !SGHidden(SGRKeyNavbarHideLabels)) {
             NSUInteger generation = sg_syncGeneration;
             remeasureBar(bar, generation);
             if (generation == sg_syncGeneration && sg_rowApartCount) remeasureBar(bar.partner, generation);
